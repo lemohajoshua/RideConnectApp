@@ -5,151 +5,210 @@ const lastName = document.getElementById("lastname");
 const email = document.getElementById("email");
 const password = document.getElementById("password");
 const phonenumber = document.getElementById("phonenumber");
-const text = document.getElementById("text"); // Assuming this is Driver's License Number
+// Keeping original IDs as requested, but noting their purpose for clarity
+const driverLicense = document.getElementById("text"); // Driver's License Number
 const vehicle = document.getElementById("vehicle");
 const model = document.getElementById("model");
 const year = document.getElementById("year");
 const color = document.getElementById("color");
-const license = document.getElementById("license"); // Assuming this is License Plate
-const errorMsg = document.getElementsByClassName("error"); // Assumes these match the input fields' order
+const licensePlate = document.getElementById("license"); // Vehicle License Plate
+const errorMsg = document.getElementsByClassName("error"); // Collection of all error spans
 const registerBtn = document.getElementById("registerBtn");
 
-// --- 1. SET/DISPLAY ERROR (Modified to use the class name for clarity) ---
+// --- CONSTANTS ---
+const REDIRECT_PAGE = "/DriverSide/DriverDashboard/driverDashboard.html"; // Redirect to login after registration
 
-function displayError(fieldIndex, message) {
-    const errorElement = errorMsg[fieldIndex];
-    if (errorElement) {
-        errorElement.innerHTML = message;
-        errorElement.style.color = "red";
-        
-        // Clear message after 3 seconds
-        if (message) {
-            setTimeout(() => {
-                errorElement.innerHTML = "";
-            }, 3000);
+// Validation Patterns
+// Exactly 11 digits
+const phonePattern = /^\d{11}$/; 
+// Must contain: 1 uppercase, 1 lowercase, 1 number, 1 special char, 8+ length
+const passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+])[A-Za-z\d!@#$%^&*()_+]{8,}$/;
+
+
+// --- ERROR DISPLAY FUNCTION (Using the existing span elements) ---
+
+/**
+ * Displays an error message in the corresponding <span> element next to the input.
+ * @param {HTMLElement} element - The input element that failed validation.
+ * @param {string} message - The error message to display.
+ */
+function setError(element, message) {
+    // Find the immediate next sibling which is the error span
+    const errorDisplay = element.nextElementSibling;
+    
+    // Check if the element is inside a parent container that needs an error class
+    const fieldContainer = element.closest('.personal-details div, .vehicle-details div');
+
+    if (errorDisplay) {
+        errorDisplay.innerText = message;
+        // Apply visual feedback if the fieldContainer logic is supported by CSS
+        if (fieldContainer) {
+             fieldContainer.classList.add('error-state'); 
+             fieldContainer.classList.remove('success-state');
         }
     }
 }
 
-// --- 2. VALIDATION CORE FUNCTION ---
+/**
+ * Clears the error message and sets a success state (clears error span).
+ * @param {HTMLElement} element - The input element.
+ */
+function setSuccess(element) {
+    const errorDisplay = element.nextElementSibling;
+    const fieldContainer = element.closest('.personal-details div, .vehicle-details div');
 
-// This new function runs all checks and returns true only if EVERYTHING passes.
+    if (errorDisplay) {
+        errorDisplay.innerText = '';
+    }
+    
+    if (fieldContainer) {
+        fieldContainer.classList.remove('error-state');
+        fieldContainer.classList.add('success-state');
+    }
+}
+
+
+// --- VALIDATION CORE FUNCTION ---
+
 function validateAllFields() {
     let isValid = true;
+    
+    // Clear all existing error messages/classes before validating
+    document.querySelectorAll('.personal-details div, .vehicle-details div').forEach(field => {
+        field.classList.remove('error-state', 'success-state');
+        const errorSpan = field.querySelector('.error');
+        if (errorSpan) errorSpan.innerText = '';
+    });
 
-    // Array of fields, their corresponding error index, and error message
-    const fieldsToValidate = [
-        { field: firstName, index: 0, message: "First name cannot be blank" },
-        { field: lastName, index: 1, message: "Last name cannot be blank" },
-        { field: email, index: 2, message: "Email cannot be blank" },
-        { field: phonenumber, index: 3, message: "Phone number cannot be blank" },
-        { field: password, index: 4, message: "Password cannot be blank" },
-        { field: text, index: 5, message: "Driver’s license number cannot be blank" },
-        { field: vehicle, index: 6, message: "Vehicle make cannot be blank" },
-        { field: model, index: 7, message: "Model cannot be blank" },
-        { field: year, index: 8, message: "Year cannot be blank" },
-        { field: color, index: 9, message: "Color cannot be blank" },
-        { field: license, index: 10, message: "License plate cannot be blank" },
+    const elements = [
+        firstName, lastName, email, phonenumber, password, driverLicense, 
+        vehicle, model, year, color, licensePlate
     ];
-
-    fieldsToValidate.forEach(({ field, index, message }) => {
+    
+    elements.forEach((field) => {
         const value = field.value.trim();
-        displayError(index, ""); // Clear previous error
+        const label = field.previousElementSibling.innerText;
 
-        if (value === '') {
-            displayError(index, message);
+        if (field.classList.contains('validated') && field.nextElementSibling.innerText !== '') {
+            // Skip fields that already have an error set
             isValid = false;
-        } 
-        
-        // Specific checks for Phone Number (moved to a function to handle cleaning)
-        if (field === phonenumber && value && !isValidPhone(value)) {
-             displayError(index, "Phone number must be valid (digits only, no spaces/symbols).");
-             isValid = false;
+            return;
+        }
+
+        // 1. Check for blank fields
+        if (value === '') {
+            setError(field, `${label} cannot be blank.`);
+            isValid = false;
+            return;
         }
         
-        // Add more specific checks here (e.g., isValidEmail, password complexity)
+        // 2. Specific Complex Validations
+        if (field === email) {
+            if (!/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/.test(value)) {
+                setError(field, "Enter a valid email address.");
+                isValid = false;
+            } else setSuccess(field);
+        } else if (field === phonenumber) {
+            const cleanValue = value.replace(/[ \-\(\)\+]/g, ''); 
+            if (!phonePattern.test(cleanValue)) {
+                setError(field, "Phone number must be exactly 11 digits (digits only).");
+                isValid = false;
+            } else setSuccess(field);
+        } else if (field === password) {
+            if (value.length < 8) {
+                setError(field, "Password must be at least 8 characters.");
+                isValid = false;
+            } else if (!passwordPattern.test(value)) {
+                setError(field, "Password needs 1 upper, 1 lower, 1 number, and 1 special char.");
+                isValid = false;
+            } else setSuccess(field);
+        } else if (field === year) {
+            const currentYear = new Date().getFullYear();
+            if (isNaN(value) || value.length !== 4 || parseInt(value) > currentYear || parseInt(value) < 1900) {
+                 setError(field, `Enter a valid 4-digit year (max: ${currentYear}).`);
+                 isValid = false;
+            } else setSuccess(field);
+        } 
+        // 3. General Success for other fields
+        else {
+            setSuccess(field);
+        }
     });
 
     return isValid;
 }
 
-// Helper for simple phone number check (you should use a more robust regex)
-function isValidPhone(value) {
-    // We clean the input to remove common separators for the check
-    const cleanValue = value.replace(/[ \-\(\)]/g, ''); 
-    // Basic check: must contain at least 7 digits and optionally a leading + sign
-    return /^\+?\d{7,}$/.test(cleanValue); 
-}
 
-
-// --- 3. FORM SUBMIT HANDLER (Fixed Logic) ---
+// --- FORM SUBMIT HANDLER (Local Storage Implementation) ---
 
 form.addEventListener("submit", async function (e) {
     e.preventDefault();
 
-    // CRITICAL FIX: Run all validation first. If it fails, EXIT the function.
     if (!validateAllFields()) {
         console.log("Validation failed. Submission blocked.");
         return; 
     }
 
-    registerBtn.classList.add("loading");
-    startLoading(); //start loading
+    startLoading(); 
+    
+    // Simulate a network delay for better UX
+    await new Promise(resolve => setTimeout(resolve, 1500)); 
 
-    // If validation passes, proceed to API call
     const userData = {
         Firstname: firstName.value.trim(),
         Lastname: lastName.value.trim(),
         Email: email.value.trim(),
-        Phonenumber: phonenumber.value.trim(),
+        PhoneNumber: phonenumber.value.trim().replace(/[ \-\(\)\+]/g, ""), 
         Password: password.value.trim(),
-        // Note: 'text' is assumed to be 'driversLicenseNumber'
-        dlNumber: text.value.trim(), 
-        vehicleMake: vehicle.value.trim(),
-        carModel: model.value.trim(),
-        productionYear: year.value.trim(),
-        carColor: color.value.trim(),
-        carPlateNumber: license.value.trim(), // Note: 'license' is assumed to be 'licensePlate'
+        UserType: "Driver", 
+        DriversLicenseNumber: driverLicense.value.trim(), 
+        VehicleMake: vehicle.value.trim(),
+        VehicleModel: model.value.trim(),
+        ProductionYear: year.value.trim(),
+        CarColor: color.value.trim(),
+        CarPlateNumber: licensePlate.value.trim(),
     };
     
-    // CRITICAL FIX: The try...catch structure is now correct.
     try {
-        const response = await fetch(
-          "https://rideconnect.azurewebsites.net/api/Authentication/register-driver",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(userData),
-          }
+        // 1. Get existing driver accounts
+        const existingDrivers = JSON.parse(localStorage.getItem("drivers")) || [];
+        
+        // 2. Check for Existing Account by Email or Phone
+        const accountExists = existingDrivers.some(
+            (driver) => driver.Email === userData.Email || driver.PhoneNumber === userData.PhoneNumber
         );
 
-        const result = await response.json();
-        
-        if (response.ok) {
-            // HTTP 200-299 status code
-            // alert("Registration Successful!");
-            window.location.href = "/Authentication/login.html"
+        if (accountExists) {
+            alert("Registration Failed: An account with this email or phone number already exists. Please log in.");
         } else {
-            // HTTP 4xx or 5xx status code (e.g., email already exists)
-            // Note: Ensure your API returns a clear error message in the 'result' object
-            alert(`Registration Failed: ${result.message || result.title || "Something went wrong on the server."}`);
+            // 3. Register New Account
+            existingDrivers.push(userData);
+            localStorage.setItem("drivers", JSON.stringify(existingDrivers));
+            
+            // 4. Success and Redirect
+            alert("Registration Successful! Redirecting to login...");
+            
+            // Delay redirection slightly 
+            setTimeout(() => {
+                window.location.href = REDIRECT_PAGE;
+            }, 500); 
         }
     } catch (error) {
-        // Network errors (e.g., API is down, no internet connection)
-        console.error("Network Error:", error);
-        // alert("Network error. Please check your connection and try again.");
+        console.error("Local storage operation failed:", error);
+        alert("An error occurred during local registration. Please try again.");
     }
 
-    stopLoading(); //stop loading after everything
+    stopLoading(); 
 });
 
-//loader functions
+
+// --- LOADER FUNCTIONS ---
 function startLoading() {
-  registerBtn.classList.add("loading");
-  registerBtn.disabled = true;
+    registerBtn.classList.add("loading");
+    registerBtn.disabled = true;
 }
 
 function stopLoading() {
-  registerBtn.classList.remove("loading");
-  registerBtn.disabled = false;
+    registerBtn.classList.remove("loading");
+    registerBtn.disabled = false;
 }
